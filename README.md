@@ -48,6 +48,66 @@ Pot fi validate și modelele citite dintr-un JSON salvat, nu doar cele obținute
 
 **Salvarea și reluarea** (`cellab/storage.py`): o simulare se salvează în două fișiere, `nume.json` (modelul, generația curentă, ce generații s-au păstrat și starea generatorului aleator) și `nume.npz` (generațiile, toate sau doar ultima). La încărcare modelul e validat din nou și se verifică dacă generațiile se potrivesc cu el. Pentru că se salvează și starea generatorului, o simulare reluată continuă exact ca și cum nu s-ar fi oprit (inclusiv la S-I-R, care e cu probabilități).
 
+## Livrabilul 3 (L11): setul de date și rețeaua neuronală
+
+Cerința: un set de date cu generații și un experiment cu o rețea neuronală (sau RL) pe el. Am făcut ce scria în Livrabilul 1: o rețea convoluțională mică primește generația t și trebuie să prezică generația t+1.
+
+**Setul de date** (`cellab/dataset.py`). Pentru un automat rulăm simulatorul de mai multe ori (implicit 50 de rulări a câte 50 de pași) și păstrăm toate perechile (generația t, generația t+1). Fiecare rulare pornește de la altă grilă: jumătate din ele ca în descriere (aceleași procente, alt seed), cealaltă jumătate de la o grilă complet aleatoare, în care și proporția stărilor e aleatoare. Așa rețeaua vede și grile aproape goale, și grile foarte pline. Dacă grila nu se mai schimbă, rularea se oprește, altfel un Game of Life care s-a stins ar umple setul cu sute de perechi identice. În `.npz` se salvează perechile, rularea și generația din care vine fiecare și modelul. Împărțirea train/test se face pe rulări (80/20), ca în test să nu ajungă generații dintr-o simulare pe care rețeaua a văzut-o deja.
+
+**Rețeaua** (`cellab/nn.py`, PyTorch). Grila intră one-hot, cu câte un canal pentru fiecare stare, și trece prin trei straturi: conv 3x3 → ReLU → conv 1x1 → ReLU → conv 1x1. La ieșire are un scor pentru fiecare stare, în fiecare celulă. Primul strat vede exact celula și cei 8 vecini, deci are aceeași „rază” ca automatul, iar ponderile sunt aceleași peste tot pe grilă. Din cauza asta aceeași rețea merge și pe o grilă mai mare decât cea pe care a fost antrenată. La marginea `wrap` padding-ul e circular. Are în jur de 2000 de ponderi și se antrenează în câteva secunde pe CPU (Adam, cross-entropy, 30 de epoci).
+
+Ca să avem cu ce compara, am pus și două variante fără rețea:
+- **copy**: generația următoare e la fel ca cea curentă;
+- **lookup**: un tabel cu toate vecinătățile 3x3 văzute la antrenare și starea care a urmat cel mai des după fiecare. E cel mai bun predictor posibil pentru vecinătățile pe care le-a văzut, dar pentru una nouă nu are ce să spună.
+
+**Rezultate** (acuratețea pe celulele din test; detaliile sunt în [`docs/livrabil3_rezultate.md`](docs/livrabil3_rezultate.md)):
+
+| Automat | Copy | Lookup | CNN | CNN pe o grilă de 2x mai mare |
+|---|---|---|---|---|
+| Game of Life | 83.35% | 100% | 100% | 100% |
+| Forest Fire (30x30) | 82.16% | 99.74% | 100% | 100% |
+| Cyclic, 4 stări | 11.16% | 95.71% | 100% | 100% |
+| S-I-R | 96.74% | 96.67% | 96.74% | 97.01% |
+| Rule 30 | 59.07% | 100% | 100% | 100% |
+
+Ce am observat:
+- La cele 4 automate deterministe rețeaua învață regula exact. Am lăsat-o și să simuleze singură 50 de pași, fiecare generație fiind prezisă din cea prezisă înainte, și ajunge la aceleași grile ca simulatorul.
+- Diferența dintre rețea și tabel se vede la Cyclic. Acolo sunt 4^9 vecinătăți posibile, iar tabelul nu le prinde pe toate nici din 40 de rulări (95.71%). Rețeaua ajunge la 99.9% antrenată pe o singură rulare, pentru că nu ține minte vecinătăți, ci învață că o celulă trece în starea următoare dacă are cel puțin un vecin în starea aia. La fel se întâmplă la Forest Fire. La Game of Life și Rule 30 sunt puține vecinătăți posibile (512, respectiv 8), așa că tabelul le vede repede pe toate.
+- S-I-R e cu probabilități, deci nicio metodă nu poate prezice exact. Fiindcă 0.3 și 0.1 sunt sub 0.5, cel mai bun lucru pe care îl poți ghici pentru o celulă e că rămâne cum e, iar rețeaua face exact asta, deci are cât copy. Partea interesantă e că probabilitățile date de rețea sunt practic cele din reguli: pentru SUSCEPTIBLE → INFECTED (cu vecin infectat) dă în medie 0.298, unde regula zice 0.3, iar pentru INFECTED → RECOVERED dă 0.100, unde regula zice 0.1. Deci a învățat regulile din date, fără să le vadă scrise.
+
+### Pe un automat primit pe loc
+
+Pentru un automat pe care nu l-am mai văzut (de exemplu unul dat la laborator) e o singură comandă. Primește descrierea în engleză (`.txt`), un model salvat (`.json`) sau, fără fișier, descrierea scrisă direct în terminal. Construiește setul de date, antrenează rețeaua și afișează tabelul cu rezultate, cu totul cam într-un minut:
+
+```bash
+python -m cellab.nn automat.txt
+python -m cellab.nn automat.txt --quiet --save-data data/automat   # fără loss-ul pe epoci, păstrează și setul de date
+python -m cellab.nn                                               # scrii descrierea, un rând gol la final
+```
+
+Dacă grila e mică (sub 20x20), rețeaua se antrenează pe o grilă de 30x30. Regulile sunt locale, deci e același automat, doar că avem mai multe date (`--size` ca să alegi altă dimensiune). Dacă rulările se termină repede, cum ar fi un foc care se stinge în câțiva pași, se adaugă rulări până se strâng cel puțin 1000 de perechi.
+
+Am încercat așa 9 automate pe care rețeaua nu le-a văzut când am scris codul: Brian's Brain, Wireworld, Seeds, HighLife, Day & Night, Maze, majority vote, Rule 90 și Rule 110. La 8 dintre ele a ajuns la 100% pe test. La Maze are 100% pe celule, dar 99.42% pe grile întregi. La Wireworld, care are 4 stări, tabelul de vecinătăți ajunge doar la 93%.
+
+### Tot experimentul
+
+Pentru tot experimentul (setul de date pentru toate cele 5 automate, câte 3 seed-uri pentru fiecare, curba de învățare), care durează vreo 3 minute pe CPU:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # sau doar pip install torch
+python experiments/livrabil3.py            # scrie docs/livrabil3_rezultate.md, seturile de date ajung în data/
+```
+
+Sau separat, pentru un singur automat:
+
+```bash
+python -m cellab.dataset examples/game_of_life.txt -o data/gol --runs 50 --generations 50
+python -m cellab.dataset examples/forest_fire.txt -o data/ff --size 30x30 --runs 200
+python -m cellab.nn data/gol.npz                       # antrenează și afișează rezultatele
+python -m cellab.dataset examples/game_of_life.txt -o data/gol_mare --size 40x40 --runs 10 --seed 1
+python -m cellab.nn data/gol.npz --bigger data/gol_mare.npz --save gol.pt   # testează și pe grila mare
+```
+
 ## Rulare
 
 ```bash
@@ -135,8 +195,9 @@ Ce trebuie știut când scriem simularea:
 ## Structura
 
 ```
-cellab/      parser, gramatică, validare, simulare, salvare
+cellab/      parser, gramatică, validare, simulare, salvare, setul de date, rețeaua
+experiments/ experimentul pentru Livrabilul 3
 examples/    descrierile celor 5 automate
-tests/       teste pentru parser, validare, simulare și salvare
-docs/        Livrabilul 1
+tests/       teste pentru parser, validare, simulare, salvare, setul de date și rețea
+docs/        Livrabilul 1 și rezultatele de la Livrabilul 3
 ```

@@ -2,3 +2,4 @@ lark>=1.1
 numpy>=1.26
 scipy>=1.11
 pytest>=8
+torch>=2.2        # only for the neural network (Deliverable 3)
