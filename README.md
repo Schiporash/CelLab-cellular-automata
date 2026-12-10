@@ -167,6 +167,19 @@ Initially 30% of cells are ALIVE. The seed is 42. Run for 100 generations.
 
 Mai sunt acceptate `Each cell has 4 neighbours`, `... with probability 0.3`, `... if 2 or 3 neighbours are X`, `... if between 2 and 4 neighbours are X`, `... if any neighbour is X`, `The rule is rule 30` sau tabelul `Pattern 110 becomes 1`. Lista completă se vede în gramatică și în teste.
 
+Descrierea nu trebuie scrisă exact ca mai sus. Același Game of Life poate fi dat și așa:
+
+```
+A 20x20 grid. The edges wrap around.
+There are two states: ALIVE and DEAD.
+A DEAD cell is born when it has exactly three ALIVE neighbours.
+An ALIVE cell with two or three ALIVE neighbours stays alive.
+Otherwise it dies.
+At the start, 30% of the cells are ALIVE. Simulate 100 generations. Seed: 42.
+```
+
+`dies` înseamnă trecerea în starea numită DEAD, OFF sau EMPTY, iar `is born` / `comes alive` trecerea în ALIVE sau ON, indiferent în ce ordine au fost date stările. Dacă automatul nu are o astfel de stare sau are mai multe, parserul cere `becomes X`. `Otherwise` se transformă într-o regulă obișnuită pentru numerele de vecini rămase: mai sus, „altfel moare” devine „moare dacă are 0, 1 sau 4–8 vecini ALIVE”. Merge când regulile de dinainte pentru starea respectivă numără același fel de vecini. Mai sunt acceptate `when` în loc de `if`, pluralul (`DEAD cells become ALIVE ...`), `if 3 of its neighbours are X`, `if it has exactly 3 X neighbours`, `if 2 to 4 neighbours are X`, `with a probability of 0.1`, `The grid has 10 rows and 10 columns`, `Each cell is either ON or OFF`, `Run 50 generations`. Dacă o propoziție tot nu e înțeleasă, mesajul de eroare arată și un exemplu de formă care merge.
+
 ## Formatul modelului
 
 Formatul pe care îl primește simularea (tot ce produce parserul are forma asta):

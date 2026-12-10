@@ -395,3 +395,26 @@ def test_free_game_of_life_simulates_like_the_example():
         for _ in range(20):
             sim.step()
     assert (sims[0].grid == sims[1].grid).all()
+
+
+# --- when a sentence is still not understood, show a form that works --------
+
+@pytest.mark.parametrize("sentence, hint", [
+    ("An A cell flips to B if C is near.", "becomes"),
+    ("The grid measures ten cells.", "grid"),
+    ("The cells may be A, B and C sometimes.", "cells can be"),
+    ("About 30% of the grid is A.", "initially"),
+    ("Pick seed number 4.", "seed is"),
+    ("Go on for 10 generations please.", "run for"),
+])
+def test_error_suggests_a_form_that_works(sentence, hint):
+    with pytest.raises(DescriptionError) as err:
+        rules_of(sentence)
+    message = str(err.value).lower()
+    assert "try:" in message and hint in message
+
+
+def test_error_without_keywords_has_no_suggestion():
+    with pytest.raises(DescriptionError) as err:
+        rules_of("Hello there.")
+    assert "try:" not in str(err.value).lower()

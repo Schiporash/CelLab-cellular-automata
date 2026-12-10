@@ -15,6 +15,7 @@ Optional keys: "prob" on a rule, "table" / "wolfram" for elementary (1D)
 automata, "seed", "generations" and "initial" (percent per state).
 """
 
+import re
 from pathlib import Path
 
 from lark import Lark, Transformer, v_args
@@ -249,11 +250,35 @@ def _expand_otherwise(rules: list[dict], sentences: list, neighbours: int) -> li
     return problems
 
 
+# (words that tell what the sentence was meant to be, an example of a form that works);
+# checked in this order, so "30% of the grid" is about the start, not the size
+_SUGGESTIONS = [
+    (r"%", "Initially 30% of cells are ALIVE"),
+    (r"\bseed\b", "The seed is 42"),
+    (r"\b(generations|steps|run|simulate)\b", "Run for 100 generations"),
+    (r"\bcell\b.*\b(becomes|stays|dies|born|if|neighbours?)\b",
+     "An X cell becomes Y if at least 1 neighbour is Z"),
+    (r"\b(grid|world|rows|columns)\b", "The world is a 20x20 grid"),
+    (r"\b(states|cells|either)\b", "Cells can be ALIVE or DEAD"),
+    (r"\bneighbourhood\b", "Each cell has 8 neighbours"),
+]
+
+
+def _suggest(normalized: str) -> str | None:
+    for pattern, example in _SUGGESTIONS:
+        if re.search(pattern, normalized):
+            return example
+    return None
+
+
 def _describe_parse_error(err: UnexpectedInput, text: str) -> str:
     if hasattr(err, "char"):
         near = text[max(0, err.column - 1):].split(" ")[0] if err.column else ""
-        return f"I don't understand the part starting at '{near}'" if near else "sentence not recognised"
-    return "the sentence ends too early"
+        message = f"I don't understand the part starting at '{near}'" if near else "sentence not recognised"
+    else:
+        message = "the sentence ends too early"
+    example = _suggest(text)
+    return f'{message}; try: "{example}"' if example else message
 
 
 def parse_description(description: str) -> dict:
