@@ -48,6 +48,8 @@ _subject: _art NAME "cell" | NAME "cells"
 action: "becomes" NAME          -> becomes
       | "stays" NAME?           -> stays
       | "stays" "the" "same"    -> stays
+      | "dies"                  -> dies
+      | "born"                  -> born
 
 ?modifier: probability | condition
 

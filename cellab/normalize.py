@@ -17,6 +17,8 @@ SYNONYMS = [
     (r"\b(turns|changes)\b", "becomes"),
     (r"\b(becomes|become)\b", "becomes"),
     (r"\b(remains|stays|stay|remain)\b", "stays"),
+    (r"\b(dies|die)\b", "dies"),
+    (r"\b(is|are)\s+born\b|\bcomes?\s+(alive|to\s+life)\b", "born"),
     (r"\b(is\s+)?unchanged\b", "stays the same"),
     (r"\b(less|fewer)\s+than\b", "fewer than"),
     (r"\b(greater|more)\s+than\b", "more than"),

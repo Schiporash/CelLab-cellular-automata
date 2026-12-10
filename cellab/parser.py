@@ -27,6 +27,9 @@ _GRAMMAR = (Path(__file__).parent / "grammar.lark").read_text(encoding="utf-8")
 _lark = Lark(_GRAMMAR, parser="earley", ambiguity="resolve")
 
 DEFAULTS = {"neighbours": 8, "border": "fixed"}
+DIES, BORN = "<DIES>", "<BORN>"
+# the states a cell can die into / be born into, looked up by name
+NAMED_TARGETS = {DIES: ("DEAD", "OFF", "EMPTY"), BORN: ("ALIVE", "ON")}
 ELEMENTARY_STATES = ["OFF", "ON"]
 
 
@@ -72,6 +75,13 @@ class _ToModel(Transformer):
 
     def stays(self, target=None):
         return target  # None = the cell keeps its own state
+
+    # "dies" / "is born": the state is found by its name once all states are known
+    def dies(self):
+        return DIES
+
+    def born(self):
+        return BORN
 
     def prob_decimal(self, p):
         return "prob", p
@@ -158,6 +168,25 @@ def wolfram_table(number: int) -> dict[str, int]:
     return {format(i, "03b"): (number >> i) & 1 for i in range(7, -1, -1)}
 
 
+def _resolve_named_targets(rules: list[dict], sentences: list, states: list[str]) -> list[Problem]:
+    """Replace the "dies" / "is born" markers with the state of that name
+    (DEAD, OFF or EMPTY / ALIVE or ON), whatever order the states were declared in."""
+    problems = []
+    for rule, sentence in zip(rules, sentences):
+        if rule["next"] not in NAMED_TARGETS:
+            continue
+        names = NAMED_TARGETS[rule["next"]]
+        found = [s for s in names if s in states]
+        if len(found) == 1:
+            rule["next"] = found[0]
+        else:
+            word = "dies" if rule["next"] == DIES else "is born"
+            which = f"there are several ({', '.join(found)})" if found else f"none of {', '.join(names)} is a state"
+            problems.append(Problem(f"I don't know which state '{word}' means ({which}), "
+                                    f"write it as 'becomes X'", sentence.text, sentence.line))
+    return problems
+
+
 def _describe_parse_error(err: UnexpectedInput, text: str) -> str:
     if hasattr(err, "char"):
         near = text[max(0, err.column - 1):].split(" ")[0] if err.column else ""
@@ -171,6 +200,7 @@ def parse_description(description: str) -> dict:
     problems: list[Problem] = []
     model: dict = {}
     rules: list[dict] = []
+    rule_sentences = []
     patterns: dict[str, int] = {}
 
     for sentence in split_sentences(description):
@@ -185,6 +215,7 @@ def parse_description(description: str) -> dict:
 
         if kind == "rule":
             rules.append(value)
+            rule_sentences.append(sentence)
         elif kind == "pattern":
             patterns[value[0]] = value[1]
         elif kind in model or (kind == "size" and "rows" in model):
@@ -194,6 +225,7 @@ def parse_description(description: str) -> dict:
         else:
             model[kind] = value
 
+    problems += _resolve_named_targets(rules, rule_sentences, model.get("states", []))
     if problems:
         raise DescriptionError(problems)
 

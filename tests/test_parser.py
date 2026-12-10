@@ -277,3 +277,34 @@ def test_state_names_containing_rewritten_words():
                   "A WHEN_X cell becomes DEAD_TREE if at least 1 neighbour is STEPS.")
     assert model["states"] == ["WHEN_X", "DEAD_TREE", "STEPS"]
     assert model["rules"] == [{"state": "WHEN_X", "next": "DEAD_TREE", "if": ["STEPS", ">=", 1]}]
+
+
+# --- "dies" / "is born": the target state is chosen by its name ------------
+
+@pytest.mark.parametrize("states", ["ALIVE or DEAD", "DEAD or ALIVE"])
+@pytest.mark.parametrize("sentence, state, target", [
+    ("An ALIVE cell dies if fewer than 2 neighbours are ALIVE.", "ALIVE", "DEAD"),
+    ("A DEAD cell is born if exactly 3 neighbours are ALIVE.", "DEAD", "ALIVE"),
+    ("A DEAD cell comes alive if exactly 3 neighbours are ALIVE.", "DEAD", "ALIVE"),
+    ("A DEAD cell comes to life if exactly 3 neighbours are ALIVE.", "DEAD", "ALIVE"),
+    ("ALIVE cells die if more than 3 neighbours are ALIVE.", "ALIVE", "DEAD"),
+])
+def test_dies_and_born_do_not_depend_on_state_order(states, sentence, state, target):
+    rule, = parse(f"The world is a 3x3 grid. Cells can be {states}. {sentence}")["rules"]
+    assert (rule["state"], rule["next"]) == (state, target)
+
+
+def test_dies_with_on_off_states():
+    rule, = parse(ONOFF + "An ON cell dies.")["rules"]
+    assert rule == {"state": "ON", "next": "OFF"}
+
+
+@pytest.mark.parametrize("states, sentence", [
+    ("LIVE or GONE", "A LIVE cell dies."),
+    ("ON, OFF or EMPTY", "An ON cell dies."),
+    ("TREE or EMPTY", "An EMPTY cell is born."),
+])
+def test_dies_or_born_without_a_single_matching_state_is_an_error(states, sentence):
+    with pytest.raises(DescriptionError) as err:
+        parse(f"The world is a 3x3 grid. Cells can be {states}. {sentence}")
+    assert "becomes" in str(err.value) and sentence.rstrip(".") in str(err.value)
