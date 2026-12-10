@@ -13,7 +13,7 @@ SYNONYMS = [
     (r"\bneighbou?rs\b", "neighbours"),
     (r"\bneighbou?r\b", "neighbour"),
     (r"\bvon\s+neumann\b", "vonneumann"),
-    (r"\b(turns|changes|transforms)\s+(into|to)\b", "becomes"),
+    (r"\b(turns?|changes?|transforms?)\s+(into|to)\b", "becomes"),
     (r"\b(turns|changes)\b", "becomes"),
     (r"\b(becomes|become)\b", "becomes"),
     (r"\b(remains|stays|stay|remain)\b", "stays"),
@@ -26,6 +26,12 @@ SYNONYMS = [
     (r"\b(toroidal|periodic|circular)\b", "wrap"),
     (r"\b(closed|bounded|fixed)\b", "fixed"),
     (r"\bpercent\b", "%"),
+    (r"\bwhen(ever)?\b", "if"),
+    (r"\b(with\s+)?a\s+probability\s+of\b", "with probability"),
+    (r"\bprobability\s+of\b", "probability"),
+    (r"\b(\d+)\s+to\s+(\d+)\b", r"between \1 and \2"),
+    (r"\brandom\s+seed\b", "seed"),
+    (r"\bof\s+the\s+cells\b", "of cells"),
     (r"\b(iterations|generation|iteration|step)\b", "generations"),
 ]
 
@@ -49,11 +55,12 @@ class Sentence:
 def normalize(text: str) -> str:
     s = text.lower().strip()
     s = _SIZE.sub(r"\1 by \2", s)
+    for word, value in NUMBER_WORDS.items():  # first, so "two to four" becomes a range
+        s = re.sub(rf"\b{word}\b", str(value), s)
     for pattern, replacement in SYNONYMS:
         s = re.sub(pattern, replacement, s)
-    for word, value in NUMBER_WORDS.items():
-        s = re.sub(rf"\b{word}\b", str(value), s)
     s = re.sub(r"(\d)\s*%", r"\1 %", s)
+    s = s.replace(":", " ")  # "Seed: 42", "two states: ON and OFF"
     return re.sub(r"\s+", " ", s).strip()
 
 

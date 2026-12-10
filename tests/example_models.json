@@ -1,0 +1,227 @@
+{
+ "cyclic.txt": {
+  "rows": 30,
+  "cols": 30,
+  "neighbours": 4,
+  "border": "wrap",
+  "states": [
+   "S0",
+   "S1",
+   "S2",
+   "S3"
+  ],
+  "rules": [
+   {
+    "state": "S0",
+    "next": "S1",
+    "if": [
+     "S1",
+     ">=",
+     1
+    ]
+   },
+   {
+    "state": "S1",
+    "next": "S2",
+    "if": [
+     "S2",
+     ">=",
+     1
+    ]
+   },
+   {
+    "state": "S2",
+    "next": "S3",
+    "if": [
+     "S3",
+     ">=",
+     1
+    ]
+   },
+   {
+    "state": "S3",
+    "next": "S0",
+    "if": [
+     "S0",
+     ">=",
+     1
+    ]
+   }
+  ],
+  "seed": 66,
+  "initial": {
+   "S0": 25,
+   "S1": 25,
+   "S2": 25,
+   "S3": 25
+  }
+ },
+ "forest_fire.txt": {
+  "rows": 5,
+  "cols": 5,
+  "neighbours": 8,
+  "border": "fixed",
+  "states": [
+   "TREE",
+   "FIRE",
+   "EMPTY"
+  ],
+  "rules": [
+   {
+    "state": "FIRE",
+    "next": "EMPTY"
+   },
+   {
+    "state": "TREE",
+    "next": "FIRE",
+    "if": [
+     "FIRE",
+     ">=",
+     1
+    ]
+   },
+   {
+    "state": "EMPTY",
+    "next": "EMPTY"
+   }
+  ]
+ },
+ "game_of_life.txt": {
+  "rows": 20,
+  "cols": 20,
+  "neighbours": 8,
+  "border": "wrap",
+  "states": [
+   "ALIVE",
+   "DEAD"
+  ],
+  "rules": [
+   {
+    "state": "ALIVE",
+    "next": "DEAD",
+    "if": [
+     "ALIVE",
+     "<",
+     2
+    ]
+   },
+   {
+    "state": "ALIVE",
+    "next": "DEAD",
+    "if": [
+     "ALIVE",
+     ">",
+     3
+    ]
+   },
+   {
+    "state": "ALIVE",
+    "next": "ALIVE",
+    "if": [
+     "ALIVE",
+     "in",
+     [
+      2,
+      3
+     ]
+    ]
+   },
+   {
+    "state": "DEAD",
+    "next": "ALIVE",
+    "if": [
+     "ALIVE",
+     "==",
+     3
+    ]
+   }
+  ],
+  "seed": 66,
+  "generations": 100,
+  "initial": {
+   "ALIVE": 30
+  }
+ },
+ "rule30.txt": {
+  "rows": 1,
+  "cols": 61,
+  "neighbours": 8,
+  "border": "fixed",
+  "states": [
+   "OFF",
+   "ON"
+  ],
+  "rules": [],
+  "wolfram": 30,
+  "table": {
+   "111": 0,
+   "110": 0,
+   "101": 0,
+   "100": 1,
+   "011": 1,
+   "010": 1,
+   "001": 1,
+   "000": 0
+  },
+  "generations": 30
+ },
+ "rule30_table.txt": {
+  "rows": 1,
+  "cols": 61,
+  "neighbours": 8,
+  "border": "fixed",
+  "states": [
+   "OFF",
+   "ON"
+  ],
+  "rules": [],
+  "table": {
+   "111": 0,
+   "110": 0,
+   "101": 0,
+   "100": 1,
+   "011": 1,
+   "010": 1,
+   "001": 1,
+   "000": 0
+  }
+ },
+ "sir_epidemic.txt": {
+  "rows": 40,
+  "cols": 40,
+  "neighbours": 8,
+  "border": "fixed",
+  "states": [
+   "SUSCEPTIBLE",
+   "INFECTED",
+   "RECOVERED"
+  ],
+  "rules": [
+   {
+    "state": "SUSCEPTIBLE",
+    "next": "INFECTED",
+    "prob": 0.3,
+    "if": [
+     "INFECTED",
+     ">=",
+     1
+    ]
+   },
+   {
+    "state": "INFECTED",
+    "next": "RECOVERED",
+    "prob": 0.1
+   },
+   {
+    "state": "RECOVERED",
+    "next": "RECOVERED"
+   }
+  ],
+  "seed": 7,
+  "generations": 200,
+  "initial": {
+   "INFECTED": 2,
+   "SUSCEPTIBLE": 98
+  }
+ }
+}

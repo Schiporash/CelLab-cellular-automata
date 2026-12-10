@@ -202,3 +202,78 @@ def test_bad_between_order():
 def test_bad_pattern():
     with pytest.raises(DescriptionError, match="three bits"):
         parse("The world is a 1x9 grid. Pattern 121 becomes 1.")
+
+
+# --- free phrasing (the professor writes the automaton in her own words) ----
+
+import json  # noqa: E402
+
+ONOFF = "The world is a 10x10 grid. Cells can be ON or OFF. "
+SIZE_ONLY = "Cells can be ON or OFF. "
+STATES_ONLY = "The world is a 10x10 grid. "
+
+
+@pytest.mark.parametrize("name", json.loads((EXAMPLES.parent / "tests" / "example_models.json")
+                                            .read_text(encoding="utf-8")))
+def test_examples_give_the_same_model_as_before(name):
+    before = json.loads((EXAMPLES.parent / "tests" / "example_models.json").read_text(encoding="utf-8"))
+    assert parse((EXAMPLES / name).read_text(encoding="utf-8")) == before[name]
+
+
+@pytest.mark.parametrize("prefix, sentence, expected", [
+    (SIZE_ONLY, "The grid is 10x12.", {"rows": 10, "cols": 12}),
+    (SIZE_ONLY, "The grid has 10 rows and 12 columns.", {"rows": 10, "cols": 12}),
+    (SIZE_ONLY, "A 10x12 grid.", {"rows": 10, "cols": 12}),
+    (STATES_ONLY, "There are two states: ON and OFF.", {"states": ["ON", "OFF"]}),
+    (STATES_ONLY, "Each cell is either ON or OFF.", {"states": ["ON", "OFF"]}),
+    (ONOFF, "We use the Moore neighbourhood.", {"neighbours": 8}),
+    (ONOFF, "We use the von Neumann neighbourhood.", {"neighbours": 4}),
+    (ONOFF, "Initially 20% of the cells are ON.", {"initial": {"ON": 20}}),
+    (ONOFF, "Start with 20% ON cells.", {"initial": {"ON": 20}}),
+    (ONOFF, "20% of the cells are ON initially.", {"initial": {"ON": 20}}),
+    (ONOFF, "At the start, 20% of cells are ON.", {"initial": {"ON": 20}}),
+    (ONOFF, "Run 50 generations.", {"generations": 50}),
+    (ONOFF, "Simulate for 50 generations.", {"generations": 50}),
+    (ONOFF, "Run the simulation for 50 steps.", {"generations": 50}),
+    (ONOFF, "Seed: 42.", {"seed": 42}),
+    (ONOFF, "Use random seed 42.", {"seed": 42}),
+])
+def test_free_phrasing(prefix, sentence, expected):
+    model = parse(prefix + sentence)
+    assert {k: model[k] for k in expected} == expected
+
+
+RULE_A_B_3C = {"state": "A", "next": "B", "if": ["C", "==", 3]}
+
+
+@pytest.mark.parametrize("sentence, rule", [
+    ("An A cell becomes B when exactly 3 neighbours are C.", RULE_A_B_3C),
+    ("A cells become B if exactly 3 neighbours are C.", RULE_A_B_3C),
+    ("A cells turn into B if exactly 3 neighbours are C.", RULE_A_B_3C),
+    ("A cells change to B if exactly 3 neighbours are C.", RULE_A_B_3C),
+    ("An A cell with exactly 3 C neighbours becomes B.", RULE_A_B_3C),
+    ("If an A cell has exactly 3 C neighbours, it becomes B.", RULE_A_B_3C),
+    ("An A cell becomes B if it has exactly 3 neighbours that are C.", RULE_A_B_3C),
+    ("An A cell becomes B if it has exactly 3 C neighbours.", RULE_A_B_3C),
+    ("An A cell becomes B if 3 of its neighbours are C.", RULE_A_B_3C),
+    ("An A cell becomes B if 2 to 4 neighbours are C.", {"state": "A", "next": "B", "if": ["C", "in", [2, 3, 4]]}),
+    ("An A cell becomes B with a probability of 0.1.", {"state": "A", "next": "B", "prob": 0.1}),
+])
+def test_free_rule_phrasing(sentence, rule):
+    assert rules_of(sentence) == [rule]
+
+
+@pytest.mark.parametrize("sentence, rule", [
+    ("An OFF cell becomes ON if exactly 2 neighbours are ON.", {"state": "OFF", "next": "ON", "if": ["ON", "==", 2]}),
+    ("An OFF cell with exactly 2 ON neighbours becomes ON.", {"state": "OFF", "next": "ON", "if": ["ON", "==", 2]}),
+    ("An ON cell stays the same.", {"state": "ON", "next": "ON"}),
+])
+def test_on_off_state_names_still_work(sentence, rule):
+    assert parse(ONOFF + sentence)["rules"] == [rule]
+
+
+def test_state_names_containing_rewritten_words():
+    model = parse("The world is a 3x3 grid. Cells can be WHEN_X, DEAD_TREE or STEPS. "
+                  "A WHEN_X cell becomes DEAD_TREE if at least 1 neighbour is STEPS.")
+    assert model["states"] == ["WHEN_X", "DEAD_TREE", "STEPS"]
+    assert model["rules"] == [{"state": "WHEN_X", "next": "DEAD_TREE", "if": ["STEPS", ">=", 1]}]

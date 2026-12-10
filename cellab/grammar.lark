@@ -17,15 +17,21 @@ _art: "a" | "an"
 
 // "The world is a 5 by 5 grid."   ("5x5" is rewritten to "5 by 5")
 world: "the"? ("world" | "grid") "is" _art? INT "by" INT ("grid" | "cells")?
+     | "the"? ("world" | "grid") "has" INT "rows" "and" INT ("columns" | "cols")
+     | _art? INT "by" INT ("grid" | "world")
 
 // "Cells can be TREE, FIRE or EMPTY." / "A cell can be ..." / "The possible states are ..."
-states: (_cell_subject "can" "be" | "the" "possible"? "states" "are" | "possible"? "states" "are") name_list
-_cell_subject: "cells" | "each" "cell" | "every" "cell" | "a" "cell"
+// "There are two states: ON and OFF." / "Each cell is either ON or OFF."
+states: (_cell_subject "can" "be" | "the" "possible"? "states" "are" | "possible"? "states" "are"
+         | "there" "are" INT? "possible"? "states" | (_cell_subject | "cells" "are") "either"
+         | _cell_subject "is" "either") name_list
+_cell_subject: "cells" | "each" "cell" | "every" "cell" | "a" "cell" | "the" "cells"
 name_list: NAME ("," NAME)* (","? ("or" | "and") NAME)?
 
 // "Each cell has 4 neighbours." / "The neighbourhood is von neumann."
 neighbourhood: ("each" "cell" "has" | "cells" "have") INT "neighbours"
-             | "the" "neighbourhood" "is" NBH_KIND
+             | "the" "neighbourhood" "is" "the"? NBH_KIND
+             | "we"? "use" "the"? NBH_KIND "neighbourhood"
 NBH_KIND: "moore" | "vonneumann"
 
 // "The border is fixed." / "The grid wraps around."
@@ -33,7 +39,12 @@ border: "the"? ("border" | "borders" | "edge" | "edges" | "grid" | "world") ("is
 BORDER_KIND: "fixed" | "wrap"
 
 // "A TREE cell becomes FIRE if at least 1 neighbour is FIRE."
-rule: _art NAME "cell" action modifier*
+// "OFF cells become ON if ...", "An OFF cell with exactly 3 ON neighbours becomes ON",
+// "If an OFF cell has exactly 3 ON neighbours, it becomes ON."
+rule: _subject action modifier*
+    | _subject with_condition action modifier*
+    | "if" _art NAME "cell" "has" has_count ","? ("it" | "the" "cell") action modifier*  -> rule_if_first
+_subject: _art NAME "cell" | NAME "cells"
 action: "becomes" NAME          -> becomes
       | "stays" NAME?           -> stays
       | "stays" "the" "same"    -> stays
@@ -45,9 +56,17 @@ probability: "with" "probability" DECIMAL      -> prob_decimal
            | "with" "probability" INT "%"      -> prob_percent
            | "with" INT "%" "probability"      -> prob_percent
 
-condition: "if" count _nb ("is" | "are") NAME
+condition: "if" count ("of" "its")? _nb ("is" | "are") NAME
+         | "if" "it" "has" count _nb "that" ("is" | "are") NAME
+         | "if" "it" "has" has_count            -> cond_passthrough
          | "if" "no" _nb ("is" | "are") NAME    -> cond_none
          | "if" "any" _nb ("is" | "are") NAME   -> cond_any
+
+// "... with exactly 3 ON neighbours", "... has no FIRE neighbours"
+with_condition: "with" has_count
+?has_count: count NAME _nb                      -> condition
+           | "no" NAME _nb                       -> cond_none
+           | "any" NAME _nb                      -> cond_any
 _nb: "neighbour" | "neighbours"
 
 count: "at" "least" INT                -> ge
@@ -66,10 +85,15 @@ elementary: ("the" "rule" "is" | "use") "wolfram"? "rule" INT
 pattern: "pattern" INT "becomes" INT
 
 // Experiment parameters
-seed: ("the" "random"? "seed" "is" | "use" "seed") INT
-generations: ("run" "for" | "simulate") INT ("generations" | "steps")
-initial: "initially" percent_state ("," percent_state)* (","? "and" percent_state)?
+seed: ("the" "random"? "seed" "is" | "use" "seed" | "seed" "is"?) INT
+generations: ("run" "for"? | "simulate" "for"? | ("run" | "simulate") "the" "simulation" "for") INT ("generations" | "steps")
+initial: _init_start ","? _percent_list
+       | _percent_list _init_end
+_init_start: "initially" | "start" "with" | "at" "the" "start" | "in" "the" "beginning" | "at" "the" "beginning"
+_init_end: "initially" | "at" "the" "start" | "at" "the" "beginning"
+_percent_list: percent_state ("," percent_state)* (","? "and" percent_state)?
 percent_state: INT "%" ("of" "cells")? ("is" | "are")? NAME
+             | INT "%" NAME "cells"
 
 NAME: /[a-z_][a-z0-9_]*/
 

@@ -55,8 +55,8 @@ class _ToModel(Transformer):
     def name_list(self, names):
         return names
 
-    def states(self, names):
-        return "states", names
+    def states(self, *args):
+        return "states", args[-1]  # "There are 2 states: ..." also gives the count
 
     def neighbourhood(self, value):
         if isinstance(value, int):
@@ -104,13 +104,26 @@ class _ToModel(Transformer):
             raise _SentenceError(f"'between {lo} and {hi}': the first number must be the smaller one")
         return "in", list(range(lo, hi + 1))
 
-    def rule(self, state, target, *modifiers):
+    def cond_passthrough(self, cond):
+        return cond
+
+    def with_condition(self, cond):
+        return cond
+
+    def rule(self, state, *parts):
+        # parts: the target (a state name, or None for "stays") and the
+        # ("if" | "prob", value) modifiers, which can come before or after it
+        target = next(p for p in parts if not isinstance(p, tuple))
+        modifiers = [p for p in parts if isinstance(p, tuple)]
         rule = {"state": state, "next": target or state}
         for key, value in modifiers:
             if key in rule:
                 raise _SentenceError(f"a rule can have only one '{'if' if key == 'if' else 'probability'}' part")
             rule[key] = value
         return "rule", rule
+
+    def rule_if_first(self, state, cond, *parts):
+        return self.rule(state, cond, *parts)
 
     # --- elementary (1D) automata ----------------------------------------
     def elementary(self, number):
