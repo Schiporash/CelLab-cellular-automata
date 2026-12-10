@@ -422,3 +422,31 @@ def test_error_without_keywords_has_no_suggestion():
     with pytest.raises(DescriptionError) as err:
         rules_of("Hello there.")
     assert "try:" not in str(err.value).lower()
+
+
+# --- found in review ---------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["WHEN", "WHENEVER", "DIE", "TURN", "MIN"])
+def test_state_names_in_capitals_are_not_rewritten(name):
+    model = parse(f"The world is a 3x3 grid. Cells can be {name} or B. A {name} cell becomes B "
+                  f"when at least 1 neighbour is {name}.")
+    assert model["states"] == [name, "B"]
+    assert model["rules"] == [{"state": name, "next": "B", "if": [name, ">=", 1]}]
+
+
+ALIVE_THEN_DEAD = ("An ALIVE cell stays ALIVE if 2 or 3 neighbours are ALIVE. "
+                   "A DEAD cell is born if exactly 3 neighbours are ALIVE. ")
+
+
+@pytest.mark.parametrize("last", ["Otherwise it dies.", "Otherwise it becomes DEAD."])
+def test_otherwise_it_that_changes_nothing_is_an_error(last):
+    # "it" is the DEAD cell of the rule just before, so "dies" would change nothing:
+    # the ALIVE cells would never die and nobody would notice
+    with pytest.raises(DescriptionError) as err:
+        parse(LIFE + ALIVE_THEN_DEAD + last)
+    assert "otherwise" in str(err.value).lower() and "DEAD" in str(err.value)
+
+
+def test_otherwise_it_refers_to_the_rule_just_before():
+    rules = parse(LIFE + ALIVE_THEN_DEAD + "Otherwise it becomes ALIVE with probability 0.01.")["rules"]
+    assert rules[-1]["state"] == "DEAD" and rules[-1]["next"] == "ALIVE"

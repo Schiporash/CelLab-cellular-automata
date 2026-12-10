@@ -56,8 +56,18 @@ class Sentence:
     line: int        # 1-based line number in the description
 
 
+# A word in capitals (WHEN, MIN, DIE) is a state name: the synonyms must not touch it.
+_CAPITALS = re.compile(r"\b[A-Z][A-Z0-9_]+\b")
+
+
 def normalize(text: str) -> str:
-    s = text.lower().strip()
+    names = []
+
+    def hide(match):
+        names.append(match.group().lower())
+        return f"qqname{len(names) - 1}qq"
+
+    s = _CAPITALS.sub(hide, text).lower().strip()
     s = _SIZE.sub(r"\1 by \2", s)
     for word, value in NUMBER_WORDS.items():  # first, so "two to four" becomes a range
         s = re.sub(rf"\b{word}\b", str(value), s)
@@ -65,6 +75,7 @@ def normalize(text: str) -> str:
         s = re.sub(pattern, replacement, s)
     s = re.sub(r"(\d)\s*%", r"\1 %", s)
     s = s.replace(":", " ")  # "Seed: 42", "two states: ON and OFF"
+    s = re.sub(r"qqname(\d+)qq", lambda m: names[int(m.group(1))], s)
     return re.sub(r"\s+", " ", s).strip()
 
 

@@ -39,6 +39,13 @@ class _SentenceError(Exception):
     pass
 
 
+class _Stays:
+    """The action "stays [X]", kept apart from "becomes X" so that an "otherwise"
+    rule knows whether "the cell does not change" was really what was written."""
+    def __init__(self, target):
+        self.target = target
+
+
 @v_args(inline=True)
 class _ToModel(Transformer):
     """Turns the parse tree of one sentence into a (kind, value) pair."""
@@ -76,7 +83,7 @@ class _ToModel(Transformer):
         return target
 
     def stays(self, target=None):
-        return target  # None = the cell keeps its own state
+        return _Stays(target)  # target None = the cell keeps its own state
 
     # "dies" / "is born": the state is found by its name once all states are known
     def dies(self):
@@ -125,13 +132,17 @@ class _ToModel(Transformer):
     def rule(self, state, *parts):
         # parts: the target (a state name, or None for "stays") and the
         # ("if" | "prob", value) modifiers, which can come before or after it
-        target = next(p for p in parts if not isinstance(p, tuple))
+        action = next(p for p in parts if not isinstance(p, tuple))
+        stays = isinstance(action, _Stays)
+        target = action.target if stays else action
         modifiers = [p for p in parts if isinstance(p, tuple)]
         rule = {"state": state, "next": target or state}
         for key, value in modifiers:
             if key in rule:
                 raise _SentenceError(f"a rule can have only one '{'if' if key == 'if' else key}' part")
             rule[key] = value
+        if "otherwise" in rule:
+            rule["otherwise"] = "stays" if stays else "changes"
         return "rule", rule
 
     def rule_otherwise(self, state, *parts):
@@ -203,7 +214,8 @@ def _expand_otherwise(rules: list[dict], sentences: list, neighbours: int) -> li
     problems = []
     kept, kept_sentences = [], []
     for rule, sentence in zip(rules, sentences):
-        if not rule.pop("otherwise", False):
+        kind = rule.pop("otherwise", None)
+        if kind is None:
             kept.append(rule)
             kept_sentences.append(sentence)
             continue
@@ -211,7 +223,8 @@ def _expand_otherwise(rules: list[dict], sentences: list, neighbours: int) -> li
         def fail(message):
             problems.append(Problem(message, sentence.text, sentence.line))
 
-        if rule["state"] is None:  # "Otherwise it ...": the state of the rule before
+        guessed = rule["state"] is None
+        if guessed:  # "Otherwise it ...": the state of the rule before
             if not kept:
                 fail("'otherwise' needs a rule before it, for the same kind of cell")
                 continue
@@ -221,7 +234,14 @@ def _expand_otherwise(rules: list[dict], sentences: list, neighbours: int) -> li
             fail("an 'otherwise' rule cannot have its own 'if' part")
             continue
         if rule["next"] == rule["state"]:
-            continue  # "otherwise it stays": a cell no rule applies to stays anyway
+            if kind == "stays" or not guessed:
+                continue  # "otherwise it stays": a cell no rule applies to stays anyway
+            # "Otherwise it dies" right after a DEAD rule: it would change nothing,
+            # the writer surely meant another kind of cell
+            fail(f"'otherwise it ...' refers to {rule['state']} cells (the rule just before), "
+                 f"and for them it changes nothing; write 'Otherwise an X cell ...' with the kind of cell "
+                 f"you mean, or put it right after that cell's rule")
+            continue
         before = [r for r in kept if r["state"] == rule["state"]]
         if not before:
             fail(f"'otherwise' needs a rule before it for {rule['state']} cells")
