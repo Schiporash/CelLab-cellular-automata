@@ -308,3 +308,90 @@ def test_dies_or_born_without_a_single_matching_state_is_an_error(states, senten
     with pytest.raises(DescriptionError) as err:
         parse(f"The world is a 3x3 grid. Cells can be {states}. {sentence}")
     assert "becomes" in str(err.value) and sentence.rstrip(".") in str(err.value)
+
+
+# --- "otherwise": a rule for every case the earlier rules leave out ----------
+
+LIFE = "The world is a 3x3 grid. Cells can be ALIVE or DEAD. "
+
+
+@pytest.mark.parametrize("sentence", [
+    "Otherwise it dies.",
+    "Otherwise, it becomes DEAD.",
+    "Otherwise the cell becomes DEAD.",
+    "An ALIVE cell becomes DEAD otherwise.",
+    "Otherwise an ALIVE cell dies.",
+])
+def test_otherwise_game_of_life(sentence):
+    rules = parse(LIFE + "An ALIVE cell stays ALIVE if 2 or 3 neighbours are ALIVE. " + sentence)["rules"]
+    assert rules == [{"state": "ALIVE", "next": "ALIVE", "if": ["ALIVE", "in", [2, 3]]},
+                     {"state": "ALIVE", "next": "DEAD", "if": ["ALIVE", "in", [0, 1, 4, 5, 6, 7, 8]]}]
+
+
+def test_otherwise_uses_the_neighbourhood_size():
+    rules = parse(LIFE + "Each cell has 4 neighbours. An ALIVE cell stays ALIVE if 2 or 3 neighbours are ALIVE. "
+                         "Otherwise it dies.")["rules"]
+    assert rules[1]["if"] == ["ALIVE", "in", [0, 1, 4]]
+
+
+def test_otherwise_complements_all_earlier_rules_of_that_state():
+    rules = parse(LIFE + "A DEAD cell becomes ALIVE if exactly 3 neighbours are ALIVE. "
+                         "An ALIVE cell stays ALIVE if exactly 2 neighbours are ALIVE. "
+                         "An ALIVE cell stays ALIVE if exactly 3 neighbours are ALIVE. Otherwise it dies.")["rules"]
+    assert rules[-1] == {"state": "ALIVE", "next": "DEAD", "if": ["ALIVE", "in", [0, 1, 4, 5, 6, 7, 8]]}
+
+
+@pytest.mark.parametrize("sentence", ["Otherwise it stays DEAD.", "Otherwise it remains the same.",
+                                      "Otherwise it stays."])
+def test_otherwise_stays_adds_no_rule(sentence):
+    rules = parse(LIFE + "A DEAD cell becomes ALIVE if exactly 3 neighbours are ALIVE. " + sentence)["rules"]
+    assert rules == [{"state": "DEAD", "next": "ALIVE", "if": ["ALIVE", "==", 3]}]
+
+
+def test_otherwise_with_probability_on_itself():
+    rules = parse(LIFE + "A DEAD cell becomes ALIVE if exactly 3 neighbours are ALIVE. "
+                         "Otherwise it becomes ALIVE with probability 0.01.")["rules"]
+    assert rules[1] == {"state": "DEAD", "next": "ALIVE", "if": ["ALIVE", "in", [0, 1, 2, 4, 5, 6, 7, 8]],
+                        "prob": 0.01}
+
+
+TWO_KINDS = ("An ALIVE cell becomes DEAD if exactly 2 neighbours are ALIVE. "
+             "An ALIVE cell becomes DEAD if exactly 3 neighbours are DEAD. ")
+
+
+@pytest.mark.parametrize("text, words", [
+    ("Otherwise it dies.", "otherwise"),
+    (TWO_KINDS + "Otherwise it becomes DEAD.", "otherwise"),
+    ("An ALIVE cell becomes DEAD if exactly 1 neighbour is ALIVE with probability 0.5. "
+     "Otherwise it becomes DEAD.", "probability"),
+    ("An ALIVE cell stays ALIVE if 2 neighbours are ALIVE. Otherwise it dies if 3 neighbours are DEAD.",
+     "otherwise"),
+])
+def test_otherwise_errors(text, words):
+    with pytest.raises(DescriptionError) as err:
+        parse(LIFE + text)
+    assert words in str(err.value).lower()
+
+
+@pytest.mark.parametrize("text", [TWO_KINDS, "An ALIVE cell becomes DEAD with probability 0.5. "])
+def test_otherwise_stays_is_never_an_error(text):
+    parse(LIFE + text + "Otherwise it stays ALIVE.")
+
+
+def test_free_game_of_life_simulates_like_the_example():
+    from cellab import Simulation
+    free = """
+        A 20x20 grid. The edges wrap around.
+        There are two states: ALIVE and DEAD.
+        A DEAD cell is born when it has exactly three ALIVE neighbours.
+        An ALIVE cell with two or three ALIVE neighbours stays alive.
+        Otherwise it dies.
+        At the start, 30% of the cells are ALIVE.
+        Simulate 100 generations. Seed: 66.
+    """
+    example = parse((EXAMPLES / "game_of_life.txt").read_text(encoding="utf-8"))
+    sims = [Simulation(parse(free)), Simulation(example)]
+    for sim in sims:
+        for _ in range(20):
+            sim.step()
+    assert (sims[0].grid == sims[1].grid).all()

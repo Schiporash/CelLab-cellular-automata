@@ -22,6 +22,7 @@ from lark.exceptions import UnexpectedInput, VisitError
 
 from .errors import DescriptionError, Problem
 from .normalize import split_sentences
+from .validation import satisfying_counts
 
 _GRAMMAR = (Path(__file__).parent / "grammar.lark").read_text(encoding="utf-8")
 _lark = Lark(_GRAMMAR, parser="earley", ambiguity="resolve")
@@ -128,9 +129,15 @@ class _ToModel(Transformer):
         rule = {"state": state, "next": target or state}
         for key, value in modifiers:
             if key in rule:
-                raise _SentenceError(f"a rule can have only one '{'if' if key == 'if' else 'probability'}' part")
+                raise _SentenceError(f"a rule can have only one '{'if' if key == 'if' else key}' part")
             rule[key] = value
         return "rule", rule
+
+    def rule_otherwise(self, state, *parts):
+        return self.rule(state, *parts, ("otherwise", True))
+
+    def rule_otherwise_it(self, *parts):
+        return self.rule(None, *parts, ("otherwise", True))  # the state of the rule before
 
     def rule_if_first(self, state, cond, *parts):
         return self.rule(state, cond, *parts)
@@ -187,6 +194,61 @@ def _resolve_named_targets(rules: list[dict], sentences: list, states: list[str]
     return problems
 
 
+def _expand_otherwise(rules: list[dict], sentences: list, neighbours: int) -> list[Problem]:
+    """Turn every "otherwise" rule into a normal one, for the neighbour counts
+    that the earlier rules of the same state do not cover (Game of Life: stays
+    ALIVE with 2 or 3, otherwise dies -> dies with 0, 1, 4..8). Works when those
+    rules all count the same neighbour state. Changes rules in place."""
+    problems = []
+    kept, kept_sentences = [], []
+    for rule, sentence in zip(rules, sentences):
+        if not rule.pop("otherwise", False):
+            kept.append(rule)
+            kept_sentences.append(sentence)
+            continue
+
+        def fail(message):
+            problems.append(Problem(message, sentence.text, sentence.line))
+
+        if rule["state"] is None:  # "Otherwise it ...": the state of the rule before
+            if not kept:
+                fail("'otherwise' needs a rule before it, for the same kind of cell")
+                continue
+            rule["state"] = kept[-1]["state"]
+            rule["next"] = rule["next"] or rule["state"]
+        if "if" in rule:
+            fail("an 'otherwise' rule cannot have its own 'if' part")
+            continue
+        if rule["next"] == rule["state"]:
+            continue  # "otherwise it stays": a cell no rule applies to stays anyway
+        before = [r for r in kept if r["state"] == rule["state"]]
+        if not before:
+            fail(f"'otherwise' needs a rule before it for {rule['state']} cells")
+            continue
+        if any("prob" in r for r in before):
+            fail(f"'otherwise' cannot follow a rule with a probability ({rule['state']} cells), "
+                 "write the cases out")
+            continue
+        counted = {r["if"][0] for r in before if "if" in r}
+        if any("if" not in r for r in before) or len(counted) != 1:
+            fail(f"'otherwise' works only when the earlier {rule['state']} rules all count the same "
+                 "kind of neighbour, write the cases out")
+            continue
+        neighbour_state = counted.pop()
+        covered = set().union(*(satisfying_counts(r["if"], neighbours) for r in before))
+        rest = sorted(set(range(neighbours + 1)) - covered)
+        if rest:
+            rule["if"] = [neighbour_state, "in", rest]
+            # keep the key order of the other rules: state, next, if, prob
+            if "prob" in rule:
+                rule["prob"] = rule.pop("prob")
+            kept.append(rule)
+            kept_sentences.append(sentence)
+    rules[:] = kept
+    sentences[:] = kept_sentences
+    return problems
+
+
 def _describe_parse_error(err: UnexpectedInput, text: str) -> str:
     if hasattr(err, "char"):
         near = text[max(0, err.column - 1):].split(" ")[0] if err.column else ""
@@ -231,6 +293,9 @@ def parse_description(description: str) -> dict:
 
     for key, value in DEFAULTS.items():
         model.setdefault(key, value)
+    problems += _expand_otherwise(rules, rule_sentences, model["neighbours"])
+    if problems:
+        raise DescriptionError(problems)
     model["rules"] = rules
 
     if "wolfram" in model or patterns:

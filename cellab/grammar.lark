@@ -44,6 +44,9 @@ BORDER_KIND: "fixed" | "wrap"
 rule: _subject action modifier*
     | _subject with_condition action modifier*
     | "if" _art NAME "cell" "has" has_count ","? ("it" | "the" "cell") action modifier*  -> rule_if_first
+    | "otherwise" ","? _subject action modifier*                     -> rule_otherwise
+    | "otherwise" ","? ("it" | "the" "cell") action modifier*          -> rule_otherwise_it
+    | _subject action modifier* "otherwise"                           -> rule_otherwise
 _subject: _art NAME "cell" | NAME "cells"
 action: "becomes" NAME          -> becomes
       | "stays" NAME?           -> stays
