@@ -32,6 +32,8 @@ SYNONYMS = [
     (r"\b(with\s+)?a\s+probability\s+of\b", "with probability"),
     (r"\bprobability\s+of\b", "probability"),
     (r"\b(\d+)\s+to\s+(\d+)\b", r"between \1 and \2"),
+    (r"\b(\d+)\s+or\s+more\b", r"at least \1"),
+    (r"\b(\d+)\s+or\s+(fewer|less)\b", r"at most \1"),
     (r"\brandom\s+seed\b", "seed"),
     (r"\bof\s+the\s+cells\b", "of cells"),
     (r"\b(iterations|generation|iteration|step)\b", "generations"),

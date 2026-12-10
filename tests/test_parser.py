@@ -256,6 +256,10 @@ RULE_A_B_3C = {"state": "A", "next": "B", "if": ["C", "==", 3]}
     ("An A cell becomes B if it has exactly 3 neighbours that are C.", RULE_A_B_3C),
     ("An A cell becomes B if it has exactly 3 C neighbours.", RULE_A_B_3C),
     ("An A cell becomes B if 3 of its neighbours are C.", RULE_A_B_3C),
+    ("An A cell becomes B if 3 or more neighbours are C.", {"state": "A", "next": "B", "if": ["C", ">=", 3]}),
+    ("An A cell becomes B if 3 or fewer neighbours are C.", {"state": "A", "next": "B", "if": ["C", "<=", 3]}),
+    ("An A cell becomes B if 3 or less neighbours are C.", {"state": "A", "next": "B", "if": ["C", "<=", 3]}),
+    ("An A cell with 3 or more C neighbours becomes B.", {"state": "A", "next": "B", "if": ["C", ">=", 3]}),
     ("An A cell becomes B if 2 to 4 neighbours are C.", {"state": "A", "next": "B", "if": ["C", "in", [2, 3, 4]]}),
     ("An A cell becomes B with a probability of 0.1.", {"state": "A", "next": "B", "prob": 0.1}),
 ])
